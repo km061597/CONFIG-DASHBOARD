@@ -111,4 +111,25 @@ describe('scanAllScopes', () => {
     expect(user?.raw).toBeNull();
     expect(user?.error).toMatch(/Parse error/);
   });
+
+  it('folds .mcp.json into user scope via deepMergeInto', async () => {
+    const claudeDir = path.join(tmpDir, '.claude');
+    await fs.mkdir(claudeDir, { recursive: true });
+    await fs.writeFile(
+      path.join(claudeDir, 'settings.json'),
+      '{"mcpServers": {"srv1": {"command": "cmd1", "env": {"A": "1"}}}}',
+      'utf8',
+    );
+    await fs.writeFile(
+      path.join(claudeDir, '.mcp.json'),
+      '{"mcpServers": {"srv1": {"args": ["--x"]}, "srv2": {"command": "cmd2"}}}',
+      'utf8',
+    );
+
+    const scopes = await scanAllScopes();
+    const user = scopes.find((s) => s.scope === 'user');
+    const mcp = user?.raw?.mcpServers as Record<string, unknown>;
+    expect(mcp?.srv1).toMatchObject({ command: 'cmd1', args: ['--x'], env: { A: '1' } });
+    expect(mcp?.srv2).toMatchObject({ command: 'cmd2' });
+  });
 });

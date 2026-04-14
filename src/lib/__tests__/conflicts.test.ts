@@ -94,4 +94,12 @@ describe('detectConflicts', () => {
     expect(conflicts[0].key).toBe('permissions.allow');
     expect(conflicts[0].message).toContain('Double-slash');
   });
+
+  it('gracefully handles missing hooks dir during orphan scan', async () => {
+    (fs.readdir as jest.Mock).mockRejectedValueOnce(new Error('ENOENT'));
+    const scopes = [mk('user', { hooks: {} })];
+    const conflicts = await detectConflicts(scopes);
+    const orphan = conflicts.find((c) => c.key === 'hooks.orphans');
+    expect(orphan).toBeUndefined();
+  });
 });

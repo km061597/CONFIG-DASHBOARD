@@ -86,4 +86,13 @@ describe('computeEffective', () => {
     const eff = computeEffective(scopes);
     expect(eff.settings.permissions).toEqual({ allow: [], ask: [], deny: [] });
   });
+
+  it('passthroughs scalar permission keys across scopes', () => {
+    const scopes = [
+      mk('user', { permissions: { custom: 'a' } }),
+      mk('local', { permissions: { custom: 'b' } }),
+    ];
+    const eff = computeEffective(scopes);
+    expect(eff.permissions.custom).toBe('b');
+  });
 });
