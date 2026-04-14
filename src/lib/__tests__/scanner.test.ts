@@ -134,6 +134,45 @@ describe('scanAllScopes', () => {
   });
 });
 
+describe('scanAllScopes edge cases', () => {
+  let tmpDir: string;
+  let originalCwd: string;
+  let homeSpy: jest.SpyInstance;
+
+  beforeEach(async () => {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'cc-scan-edge-'));
+    originalCwd = process.cwd();
+    process.chdir(tmpDir);
+    homeSpy = jest.spyOn(os, 'homedir').mockReturnValue(tmpDir);
+  });
+
+  afterEach(async () => {
+    homeSpy.mockRestore();
+    process.chdir(originalCwd);
+    await fs.rm(tmpDir, { recursive: true, force: true });
+    jest.restoreAllMocks();
+  });
+
+  it('propagates .mcp.json parse error into user scope error', async () => {
+    const claudeDir = path.join(tmpDir, '.claude');
+    await fs.mkdir(claudeDir, { recursive: true });
+    await fs.writeFile(path.join(claudeDir, 'settings.json'), '{}', 'utf8');
+    await fs.writeFile(path.join(claudeDir, '.mcp.json'), 'bad json', 'utf8');
+
+    const scopes = await scanAllScopes();
+    const user = scopes.find((s) => s.scope === 'user')!;
+    expect(user.error).toMatch(/Parse error/);
+  });
+
+  it('returns null projectPath when realpath throws', async () => {
+    const spy = jest.spyOn(fs, 'realpath').mockRejectedValue(new Error('EPERM'));
+    const scopes = await scanAllScopes();
+    const project = scopes.find((s) => s.scope === 'project');
+    expect(project?.exists).toBe(false);
+    spy.mockRestore();
+  });
+});
+
 describe('safeReadJson', () => {
   let tmpFile: string;
 

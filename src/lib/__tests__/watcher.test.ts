@@ -5,8 +5,12 @@ const mockWatcher = {
   close: jest.fn().mockResolvedValue(undefined),
 };
 
+let watchThrow = false;
 jest.mock('chokidar', () => ({
-  watch: jest.fn(() => mockWatcher),
+  watch: jest.fn(() => {
+    if (watchThrow) throw new Error('boom');
+    return mockWatcher;
+  }),
 }));
 
 describe('createWatcher', () => {
@@ -52,5 +56,14 @@ describe('createWatcher', () => {
 
     expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('file handle limit'));
     consoleSpy.mockRestore();
+  });
+
+  it('handles watcher initialization failure', () => {
+    watchThrow = true;
+    const consoleSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    createWatcher(jest.fn());
+    expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('failed to initialize'), expect.anything());
+    consoleSpy.mockRestore();
+    watchThrow = false;
   });
 });
