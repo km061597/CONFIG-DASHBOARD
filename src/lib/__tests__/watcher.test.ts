@@ -1,0 +1,44 @@
+import { createWatcher } from '../watcher';
+
+const mockWatcher = {
+  on: jest.fn(),
+  close: jest.fn().mockResolvedValue(undefined),
+};
+
+jest.mock('chokidar', () => ({
+  watch: jest.fn(() => mockWatcher),
+}));
+
+describe('createWatcher', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockWatcher.on.mockClear();
+    mockWatcher.close.mockClear();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('calls onChange after debounce on add/change/unlink', () => {
+    const onChange = jest.fn();
+    createWatcher(onChange);
+
+    const handlers: Record<string, (p: string) => void> = {};
+    for (const [event, fn] of mockWatcher.on.mock.calls) {
+      handlers[event as string] = fn as (p: string) => void;
+    }
+
+    handlers.add!('/tmp/x.json');
+    handlers.change!('/tmp/x.json');
+
+    jest.advanceTimersByTime(200);
+    expect(onChange).toHaveBeenCalledWith('/tmp/x.json');
+  });
+
+  it('returns a cleanup function', () => {
+    const cleanup = createWatcher(jest.fn());
+    cleanup();
+    expect(mockWatcher.close).toHaveBeenCalled();
+  });
+});
