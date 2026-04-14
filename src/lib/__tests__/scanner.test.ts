@@ -1,4 +1,4 @@
-import { stripJsonc, scanAllScopes } from '../scanner';
+import { stripJsonc, scanAllScopes, safeReadJson } from '../scanner';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -131,5 +131,43 @@ describe('scanAllScopes', () => {
     const mcp = user?.raw?.mcpServers as Record<string, unknown>;
     expect(mcp?.srv1).toMatchObject({ command: 'cmd1', args: ['--x'], env: { A: '1' } });
     expect(mcp?.srv2).toMatchObject({ command: 'cmd2' });
+  });
+});
+
+describe('safeReadJson', () => {
+  let tmpFile: string;
+
+  afterEach(async () => {
+    try {
+      await fs.unlink(tmpFile);
+    } catch {
+      // ignore
+    }
+  });
+
+  it('returns empty object for empty file', async () => {
+    tmpFile = path.join(os.tmpdir(), `safe-empty-${Date.now()}.json`);
+    await fs.writeFile(tmpFile, '', 'utf8');
+    const result = await safeReadJson(tmpFile);
+    expect(result.raw).toEqual({});
+    expect(result.exists).toBe(true);
+  });
+
+  it('returns error for JSON array root', async () => {
+    tmpFile = path.join(os.tmpdir(), `safe-arr-${Date.now()}.json`);
+    await fs.writeFile(tmpFile, '[]', 'utf8');
+    const result = await safeReadJson(tmpFile);
+    expect(result.raw).toBeNull();
+    expect(result.error).toContain('Expected JSON object');
+  });
+
+  it('returns error for permission denied', async () => {
+    tmpFile = path.join(os.tmpdir(), `safe-denied-${Date.now()}.json`);
+    await fs.writeFile(tmpFile, '{}', 'utf8');
+    await fs.chmod(tmpFile, 0o000);
+    const result = await safeReadJson(tmpFile);
+    expect(result.raw).toBeNull();
+    expect(result.error).toMatch(/Permission denied/i);
+    await fs.chmod(tmpFile, 0o644);
   });
 });
