@@ -41,4 +41,16 @@ describe('createWatcher', () => {
     cleanup();
     expect(mockWatcher.close).toHaveBeenCalled();
   });
+
+  it('handles EMFILE errors gracefully', () => {
+    const consoleSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    createWatcher(jest.fn());
+
+    const errorHandler = mockWatcher.on.mock.calls.find((c) => c[0] === 'error')?.[1] as (e: Error) => void;
+    const err = Object.assign(new Error('too many files'), { code: 'EMFILE' });
+    errorHandler(err);
+
+    expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('file handle limit'));
+    consoleSpy.mockRestore();
+  });
 });

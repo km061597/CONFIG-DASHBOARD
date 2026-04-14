@@ -80,6 +80,11 @@ describe('writeScope', () => {
     await expect(writeScope('local', patch)).rejects.toThrow('Scope mismatch');
   });
 
+  it('rejects invalid scope', async () => {
+    const patch = { scope: 'invalid', key: 'x', value: 1 } as unknown as PatchRequest;
+    await expect(writeScope('invalid' as any, patch)).rejects.toThrow('Invalid scope');
+  });
+
   it('creates a backup when file exists', async () => {
     const claudeDir = path.join(tmpDir, '.claude');
     await fs.mkdir(claudeDir, { recursive: true });
