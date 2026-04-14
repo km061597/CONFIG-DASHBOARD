@@ -93,3 +93,71 @@ describe('writeScope', () => {
     expect(backups.length).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe('writeScope error branches', () => {
+  let tmpDir: string;
+  let originalCwd: string;
+  let homeSpy: jest.SpyInstance;
+
+  beforeEach(async () => {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'cc-writer-err-'));
+    originalCwd = process.cwd();
+    process.chdir(tmpDir);
+    homeSpy = jest.spyOn(os, 'homedir').mockReturnValue(tmpDir);
+  });
+
+  afterEach(async () => {
+    homeSpy.mockRestore();
+    process.chdir(originalCwd);
+    await fs.rm(tmpDir, { recursive: true, force: true });
+    jest.restoreAllMocks();
+  });
+
+  it('throws permission denied on read', async () => {
+    const claudeDir = path.join(tmpDir, '.claude');
+    await fs.mkdir(claudeDir, { recursive: true });
+    await fs.writeFile(path.join(claudeDir, 'settings.json'), '{}', 'utf8');
+
+    const spy = jest.spyOn(fs, 'readFile').mockRejectedValue(
+      Object.assign(new Error('EACCES'), { code: 'EACCES' }),
+    );
+
+    const patch: PatchRequest = { scope: 'user', key: 'x', value: 1 };
+    await expect(writeScope('user', patch)).rejects.toThrow('Permission denied');
+    spy.mockRestore();
+  });
+
+  it('throws when lockfile is busy', async () => {
+    const claudeDir = path.join(tmpDir, '.claude');
+    await fs.mkdir(claudeDir, { recursive: true });
+
+    const spy = jest.spyOn(fs, 'open').mockRejectedValue(
+      Object.assign(new Error('EEXIST'), { code: 'EEXIST' }),
+    );
+
+    const patch: PatchRequest = { scope: 'user', key: 'x', value: 1 };
+    await expect(writeScope('user', patch)).rejects.toThrow('busy');
+    spy.mockRestore();
+  });
+
+  it('falls back to copy+unlink on cross-device rename', async () => {
+    const claudeDir = path.join(tmpDir, '.claude');
+    await fs.mkdir(claudeDir, { recursive: true });
+
+    const renameSpy = jest.spyOn(fs, 'rename').mockRejectedValue(
+      Object.assign(new Error('EXDEV'), { code: 'EXDEV' }),
+    );
+    const copySpy = jest.spyOn(fs, 'copyFile').mockResolvedValue(undefined);
+    const unlinkSpy = jest.spyOn(fs, 'unlink').mockResolvedValue(undefined);
+
+    const patch: PatchRequest = { scope: 'user', key: 'x', value: 1 };
+    await writeScope('user', patch);
+
+    expect(copySpy).toHaveBeenCalled();
+    expect(unlinkSpy).toHaveBeenCalled();
+
+    renameSpy.mockRestore();
+    copySpy.mockRestore();
+    unlinkSpy.mockRestore();
+  });
+});
